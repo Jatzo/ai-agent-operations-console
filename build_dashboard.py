@@ -241,19 +241,20 @@ def read_report(label, location, fixed, now, pattern="*"):
 def read_index(index_dir):
     """The index text, or a reason it could not be read."""
     try:
-        return (Path(index_dir) / "CLAUDE.md").read_text(encoding="utf-8"), None
-    except OSError as error:
+        return (Path(index_dir) / "CLAUDE.md").read_text(encoding="utf-8-sig"), None
+    except (OSError, UnicodeDecodeError) as error:
         return None, f"{Path(index_dir) / 'CLAUDE.md'} could not be read: {error}"
 
 
 def read_inbox(inbox_path):
     try:
-        text = inbox_path.read_text(encoding="utf-8")
-    except OSError as error:
+        text = inbox_path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
         return None, f"{inbox_path} could not be read: {error}"
+    lines = text.splitlines()
     ideas = []
-    under_heading = False
-    for line in text.splitlines():
+    under_heading = not any(line.startswith("#") for line in lines)
+    for line in lines:
         if line.startswith("#"):
             under_heading = True
         elif under_heading and line.startswith(("- ", "* ")):

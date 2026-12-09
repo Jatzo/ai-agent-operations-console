@@ -185,6 +185,10 @@
 
   function wireAddForm(form, input, status) {
     var submit = form.querySelector("button");
+    function note(text) {
+      var shown = status.isConnected ? status : document.getElementById("idea-world-status");
+      (shown || status).textContent = text;
+    }
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       var text = input.value.trim();
@@ -201,9 +205,9 @@
         input.value = "";
         return Promise.all([loadOverview(true), loadWorld(true)]);
       }).then(function () {
-        status.textContent = "Added.";
+        note("Added.");
       }).catch(function (error) {
-        status.textContent = explain(error);
+        note(explain(error));
       }).then(function () {
         submit.disabled = false;
       });
@@ -225,6 +229,7 @@
     input.id = "idea-world";
     label.htmlFor = input.id;
     status.setAttribute("role", "status");
+    status.id = "idea-world-status";
     button.type = "submit";
     row.append(input, button);
     form.append(label, row, status);
@@ -959,6 +964,9 @@
     var parts = ["Nodes " + worldData.nodes.length];
     if (worldData.cut.nodes) {
       parts[0] += " (" + worldData.cut.nodes + " not shown)";
+    }
+    if (worldData.cut.ideas) {
+      parts[0] += " (" + worldData.cut.ideas + " older ideas not shown)";
     }
     parts.push("Links " + worldData.edges.length);
     if (scan.state === "scanning") {

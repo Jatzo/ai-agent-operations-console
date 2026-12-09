@@ -74,6 +74,8 @@ as they are written here:
 | Weekly report | Mondays | `C:\work\reports\weekly\YYYY-MM-DD.md` |
 ```
 
+In `INBOX.md`, an idea is a line that starts with `- ` or `* ` under the first heading. If the file has no heading, every such line is an idea.
+
 ```powershell
 python serve_dashboard.py --root C:\path\to\index-folder
 ```

@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+import traceback
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -61,7 +62,7 @@ def clean_path(value):
 def read_text(path):
     try:
         with open(path, "rb") as handle:
-            return handle.read(READ_CAP_BYTES).decode("utf-8", errors="replace")
+            return handle.read(READ_CAP_BYTES).decode("utf-8-sig", errors="replace")
     except OSError:
         return ""
 
@@ -195,6 +196,14 @@ def norm_path(value):
     return str(value).replace("\\", "/").lower().rstrip("/")
 
 
+def mentions_path(path, text):
+    """True when text names the whole path: not inside a longer name, on either side, and never for an empty path or a bare drive."""
+    wanted = norm_path(path)
+    if not wanted or re.fullmatch(r"[a-z]:", wanted):
+        return False
+    return re.search(r"(?<![\w.-])" + re.escape(wanted) + r"(?![\w-]|\.\w)", text) is not None
+
+
 def inside(child, parent):
     child, parent = norm_path(child), norm_path(parent)
     return child == parent or child.startswith(parent + "/")
@@ -272,7 +281,9 @@ def build_world(home, index_dir, now=None):
     nodes += list(hubs.values())
     nodes += agents
     nodes += skills
-    for number, idea in enumerate((ideas or [])[:MAX_IDEAS]):
+    all_ideas = ideas or []
+    older_ideas = max(len(all_ideas) - MAX_IDEAS, 0)
+    for number, idea in enumerate(all_ideas[older_ideas:], older_ideas):
         nodes.append(make_node("idea", "inbox", str(number), label=idea, description=idea))
 
     texts = {node["id"]: node.pop("text", "") for node in nodes}
@@ -292,10 +303,10 @@ def build_world(home, index_dir, now=None):
     for routine in routines:
         text = norm_path(texts[routine["id"]])
         for project in projects:
-            if norm_path(project["path"]) in text:
+            if mentions_path(project["path"], text):
                 link(routine["id"], project["id"], "works in")
         for report in reports:
-            if norm_path(report["path"]) in text:
+            if mentions_path(report["path"], text):
                 link(routine["id"], report["id"], "writes")
     project_by_key = {project["key"]: project["id"] for project in projects}
     for skill in skills:
@@ -333,7 +344,7 @@ def build_world(home, index_dir, now=None):
     return {
         "generated": datetime.fromtimestamp(now or time.time()).strftime("%H:%M:%S"),
         "nodes": nodes, "edges": edge_list,
-        "cut": {"nodes": 0, "edges": 0},
+        "cut": {"nodes": 0, "edges": 0, "ideas": older_ideas},
     }
 
 
@@ -354,7 +365,7 @@ def cap_world(data):
     kept = {node["id"] for node in nodes}
     edges = [edge for edge in data["edges"] if edge["a"] in kept and edge["b"] in kept]
     cut_edges = max(len(edges) - MAX_EDGES, 0)
-    return {**data, "nodes": nodes, "edges": edges[:MAX_EDGES], "cut": {"nodes": cut_nodes, "edges": cut_edges}}
+    return {**data, "nodes": nodes, "edges": edges[:MAX_EDGES], "cut": {"nodes": cut_nodes, "edges": cut_edges, "ideas": data["cut"].get("ideas", 0)}}
 
 
 def usage_keys(world):
@@ -440,16 +451,20 @@ class UsageScan:
         self.note(files_total=len(files))
         started, scanned_bytes, state, message = time.monotonic(), 0, "done", ""
         counts = {}
-        for number, (path, size, modified) in enumerate(files, 1):
-            if self.stop_event.is_set():
-                state, message = "stopped", "Stopped before it finished."
-                break
-            if time.monotonic() - started > self.time_cap or scanned_bytes > self.byte_cap:
-                state, message = "stopped", "Stopped at the time or size limit, so counts are partial."
-                break
-            self.scan_file(path, size, modified, counts)
-            scanned_bytes += size
-            self.note(files_done=number)
+        try:
+            for number, (path, size, modified) in enumerate(files, 1):
+                if self.stop_event.is_set():
+                    state, message = "stopped", "Stopped before it finished."
+                    break
+                if time.monotonic() - started > self.time_cap or scanned_bytes > self.byte_cap:
+                    state, message = "stopped", "Stopped at the time or size limit, so counts are partial."
+                    break
+                self.scan_file(path, size, modified, counts)
+                scanned_bytes += size
+                self.note(files_done=number)
+        except Exception:
+            traceback.print_exc()
+            state, message = "stopped", "The scan hit an error, so counts are partial."
         with self.lock:
             self.counts = counts
             self.progress.update(state=state, note=message)
@@ -458,7 +473,10 @@ class UsageScan:
     def scan_file(self, path, size, modified, counts):
         if size == 0:
             return
-        day = datetime.fromtimestamp(modified).strftime("%Y-%m-%d")
+        try:
+            day = datetime.fromtimestamp(modified).strftime("%Y-%m-%d")
+        except (OverflowError, OSError, ValueError):
+            day = ""
         try:
             with open(path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as view:
                 seen = 0

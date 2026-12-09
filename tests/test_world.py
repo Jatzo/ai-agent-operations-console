@@ -71,7 +71,7 @@ def test_the_world_has_a_node_for_each_kind_and_every_link_joins_two_real_nodes(
     assert {"project", "report", "routine", "skill", "agent", "idea", "hub"} <= kinds
     assert len(ids) == len(set(ids))
     assert all(edge["a"] in ids and edge["b"] in ids and edge["a"] != edge["b"] for edge in data["edges"])
-    assert data["cut"] == {"nodes": 0, "edges": 0}
+    assert data["cut"] == {"nodes": 0, "edges": 0, "ideas": 0}
     assert sum(1 for node in data["nodes"] if node["type"] == "idea") == 2
 
 
@@ -204,14 +204,14 @@ def test_only_written_forms_of_a_name_make_a_link(lab, body, linked):
 
 
 def test_a_name_with_a_longer_name_around_it_links_to_the_right_one(lab):
-    make_skill(lab.home / "skills", "ponytail")
-    make_skill(lab.home / "skills", "ponytail-review")
-    make_skill(lab.home / "skills", "source", body="Use `ponytail-review` first.")
+    make_skill(lab.home / "skills", "tidy")
+    make_skill(lab.home / "skills", "tidy-review")
+    make_skill(lab.home / "skills", "source", body="Use `tidy-review` first.")
 
     links = mention_links(world.build_world(lab.home, lab.index_dir))
 
-    assert ("skill:global:source", "skill:global:ponytail-review") in links
-    assert ("skill:global:source", "skill:global:ponytail") not in links
+    assert ("skill:global:source", "skill:global:tidy-review") in links
+    assert ("skill:global:source", "skill:global:tidy") not in links
 
 
 def test_the_word_agent_prefers_an_agent_and_a_skill_prefers_a_skill(lab):
@@ -358,8 +358,8 @@ def run_scan(scan, wait=20):
 
 @pytest.fixture
 def scan_lab(lab):
-    make_skill(lab.home / "skills", "ponytail-review")
-    make_skill(lab.home / "skills", "no-ai-slop")
+    make_skill(lab.home / "skills", "tidy-review")
+    make_skill(lab.home / "skills", "tidy-copy")
     make_agent(lab.home, "reviewer")
     data = world.build_world(lab.home, lab.index_dir)
     skill_keys, agent_keys = world.usage_keys(data)
@@ -371,12 +371,12 @@ def scan_lab(lab):
 def test_a_planted_secret_in_a_transcript_never_reaches_the_world(scan_lab):
     secret = "SECRET-TOKEN-12345"
     write_transcript(scan_lab.transcripts, "p/session.jsonl", [
-        skill_line("ponytail-review"),
+        skill_line("tidy-review"),
         skill_line(secret),
         agent_line(secret),
         command_line(secret),
         json.dumps({"type": "user", "message": {"content": f"my password is hunter2 and the key is {secret}"}}),
-        skill_line("ponytail-review"),
+        skill_line("tidy-review"),
     ])
 
     snapshot = run_scan(scan_lab.scan)
@@ -384,7 +384,7 @@ def test_a_planted_secret_in_a_transcript_never_reaches_the_world(scan_lab):
     everything = json.dumps([snapshot, merged])
 
     node_ids = {node["id"] for node in scan_lab.world["nodes"]}
-    assert snapshot["counts"]["skill:global:ponytail-review"][0] == 2
+    assert snapshot["counts"]["skill:global:tidy-review"][0] == 2
     assert set(snapshot["counts"]) <= node_ids
     assert secret.lower() not in everything.lower()
     assert "hunter2" not in everything.lower()
@@ -393,16 +393,16 @@ def test_a_planted_secret_in_a_transcript_never_reaches_the_world(scan_lab):
 
 def test_only_names_that_match_a_node_are_counted_and_the_rest_are_dropped(scan_lab):
     write_transcript(scan_lab.transcripts, "p/a.jsonl", [
-        skill_line("ponytail-review"), skill_line("no-ai-slop"), skill_line("not-a-skill"),
+        skill_line("tidy-review"), skill_line("tidy-copy"), skill_line("not-a-skill"),
         agent_line("reviewer"), agent_line("general-purpose"),
-        command_line("no-ai-slop"), command_line("made-up"),
+        command_line("tidy-copy"), command_line("made-up"),
     ])
 
     counts = run_scan(scan_lab.scan)["counts"]
 
     assert counts == {
-        "skill:global:ponytail-review": [1, counts["skill:global:ponytail-review"][1]],
-        "skill:global:no-ai-slop": [2, counts["skill:global:no-ai-slop"][1]],
+        "skill:global:tidy-review": [1, counts["skill:global:tidy-review"][1]],
+        "skill:global:tidy-copy": [2, counts["skill:global:tidy-copy"][1]],
         "agent:global:reviewer": [1, counts["agent:global:reviewer"][1]],
     }
 
@@ -424,19 +424,19 @@ def test_a_prefixed_plugin_name_counts_for_the_plugin_skill(lab):
 
 
 def test_a_corrupt_line_an_empty_file_and_a_half_written_last_line_are_fine(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("ponytail-review"), "{not json at all", '{"name":"Skill","input":{"skill":"no-ai'])
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-review"), "{not json at all", '{"name":"Skill","input":{"skill":"no-ai'])
     (scan_lab.transcripts / "p" / "empty.jsonl").write_bytes(b"")
 
     snapshot = run_scan(scan_lab.scan)
 
     assert snapshot["state"] == "done"
-    assert snapshot["counts"]["skill:global:ponytail-review"][0] == 1
-    assert "skill:global:no-ai-slop" not in snapshot["counts"]
+    assert snapshot["counts"]["skill:global:tidy-review"][0] == 1
+    assert "skill:global:tidy-copy" not in snapshot["counts"]
 
 
 def test_progress_reaches_the_total_and_files_older_than_nothing_are_still_listed(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")])
-    write_transcript(scan_lab.transcripts, "p/b.jsonl", [skill_line("no-ai-slop")])
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")])
+    write_transcript(scan_lab.transcripts, "p/b.jsonl", [skill_line("tidy-copy")])
 
     snapshot = run_scan(scan_lab.scan)
 
@@ -445,18 +445,18 @@ def test_progress_reaches_the_total_and_files_older_than_nothing_are_still_liste
 
 
 def test_the_scan_records_the_last_day_a_name_was_seen(scan_lab):
-    path = write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")])
+    path = write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")])
     stamp = time.time() - 5 * 86400
     os.utime(path, (stamp, stamp))
 
     counts = run_scan(scan_lab.scan)["counts"]
 
-    assert counts["skill:global:no-ai-slop"][1] == time.strftime("%Y-%m-%d", time.localtime(stamp))
+    assert counts["skill:global:tidy-copy"][1] == time.strftime("%Y-%m-%d", time.localtime(stamp))
 
 
 def test_a_stop_request_ends_the_scan_and_says_so(scan_lab):
     for number in range(40):
-        write_transcript(scan_lab.transcripts, f"p/{number}.jsonl", [skill_line("no-ai-slop")] * 200)
+        write_transcript(scan_lab.transcripts, f"p/{number}.jsonl", [skill_line("tidy-copy")] * 200)
     scan_lab.scan.stop_event.set()
     scan_lab.scan.start(force=True)
     scan_lab.scan.stop_event.set()
@@ -469,7 +469,7 @@ def test_a_stop_request_ends_the_scan_and_says_so(scan_lab):
 
 
 def test_a_scan_that_hits_its_time_cap_stops_and_says_the_counts_are_partial(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")])
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")])
     scan_lab.scan.time_cap = -1
 
     snapshot = run_scan(scan_lab.scan)
@@ -479,7 +479,7 @@ def test_a_scan_that_hits_its_time_cap_stops_and_says_the_counts_are_partial(sca
 
 
 def test_a_second_start_while_one_is_running_is_refused_and_a_quick_restart_is_too_soon(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")])
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")])
     scan_lab.scan.min_interval = 30
 
     assert scan_lab.scan.start() == "started"
@@ -495,7 +495,7 @@ def tree(folder):
 
 
 def test_building_the_world_and_scanning_write_nothing_anywhere(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")])
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")])
     before = tree(scan_lab.lab.tmp)
 
     world.build_world(scan_lab.lab.home, scan_lab.lab.index_dir)
@@ -505,14 +505,14 @@ def test_building_the_world_and_scanning_write_nothing_anywhere(scan_lab):
 
 
 def test_use_counts_are_merged_onto_a_copy_and_unused_nodes_get_zero(scan_lab):
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")] * 3)
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")] * 3)
     snapshot = run_scan(scan_lab.scan)
 
     merged = world.with_usage(scan_lab.world, snapshot)
 
     by = by_id(merged)
-    assert by["skill:global:no-ai-slop"]["use"] == 3
-    assert by["skill:global:ponytail-review"]["use"] == 0
+    assert by["skill:global:tidy-copy"]["use"] == 3
+    assert by["skill:global:tidy-review"]["use"] == 0
     assert "use" not in scan_lab.world["nodes"][0]
 
 
@@ -533,9 +533,9 @@ def test_the_cap_keeps_a_used_skill_over_an_unused_one_of_the_same_kind(lab, mon
 def test_a_rescan_keeps_the_old_counts_until_the_new_scan_is_complete(scan_lab, monkeypatch):
     import threading
 
-    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("no-ai-slop")] * 2)
+    write_transcript(scan_lab.transcripts, "p/a.jsonl", [skill_line("tidy-copy")] * 2)
     first = run_scan(scan_lab.scan)
-    assert first["counts"]["skill:global:no-ai-slop"][0] == 2
+    assert first["counts"]["skill:global:tidy-copy"][0] == 2
     gate = threading.Event()
     real = scan_lab.scan.scan_file
 
@@ -551,8 +551,8 @@ def test_a_rescan_keeps_the_old_counts_until_the_new_scan_is_complete(scan_lab, 
     scan_lab.scan.thread.join(timeout=10)
 
     assert during["state"] == "scanning"
-    assert during["counts"]["skill:global:no-ai-slop"][0] == 2
-    assert scan_lab.scan.snapshot()["counts"]["skill:global:no-ai-slop"][0] == 2
+    assert during["counts"]["skill:global:tidy-copy"][0] == 2
+    assert scan_lab.scan.snapshot()["counts"]["skill:global:tidy-copy"][0] == 2
 
 
 def test_the_cap_keeps_a_used_skill_ahead_of_unused_agents_and_unused_skills(lab, monkeypatch):
@@ -597,3 +597,67 @@ def test_a_plugin_name_with_direction_marks_is_cleaned_in_the_scope_and_the_id(l
     plugin_nodes = [node for node in data["nodes"] if node["scope"].startswith("plugin:")]
     assert plugin_nodes
     assert all("‮" not in node["scope"] and "‮" not in node["id"] for node in plugin_nodes)
+
+
+def test_a_skill_file_saved_with_a_byte_order_mark_keeps_its_description(tmp_path):
+    path = tmp_path / "SKILL.md"
+    path.write_bytes(b"\xef\xbb\xbf---\nname: x\ndescription: Does a thing.\n---\nbody\n")
+
+    assert world.parse_frontmatter(world.read_text(path)).get("description") == "Does a thing."
+
+
+def test_a_scan_that_hits_an_error_ends_in_a_final_state_with_a_note(scan_lab, monkeypatch):
+    write_transcript(scan_lab.transcripts, "p/session.jsonl", [skill_line("tidy-review")])
+
+    def fail(*arguments):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(scan_lab.scan, "scan_file", fail)
+    snapshot = run_scan(scan_lab.scan)
+
+    assert snapshot["state"] == "stopped" and "error" in snapshot["note"]
+
+
+def test_a_file_with_an_impossible_modified_time_is_still_counted(scan_lab):
+    path = write_transcript(scan_lab.transcripts, "p/odd.jsonl", [skill_line("tidy-review")])
+    counts = {}
+
+    scan_lab.scan.scan_file(str(path), path.stat().st_size, 1e20, counts)
+
+    assert counts["skill:global:tidy-review"] == [1, ""]
+
+
+def test_a_routine_links_to_a_project_only_when_it_names_the_whole_path(lab):
+    make_routine(lab.home, "longer-name", f"Work in {lab.atlas}-v2/src.")
+    make_routine(lab.home, "ends-a-sentence", f"Work in {lab.atlas}. Then stop.")
+
+    data = world.build_world(lab.home, lab.index_dir)
+
+    project = next(node["id"] for node in data["nodes"] if node["type"] == "project" and node["name"] == "Atlas")
+    pairs = edge_pairs(data, "works in")
+    assert ("routine:scheduled:longer-name", project) not in pairs
+    assert ("routine:scheduled:ends-a-sentence", project) in pairs
+
+
+def test_a_path_that_is_empty_or_a_bare_drive_never_matches():
+    assert world.mentions_path("", "anything at all") is False
+    assert world.mentions_path("D:\\", "d:/work/atlas") is False
+    assert world.mentions_path("D:\\work\\atlas", "d:/work/atlas, then more") is True
+
+
+def test_the_map_keeps_the_newest_ideas_with_their_numbers_and_counts_the_older_ones(lab):
+    ideas = "".join(f"- idea {number}\n" for number in range(45))
+    (lab.index_dir / "INBOX.md").write_text("# Inbox\n\n" + ideas, encoding="utf-8")
+
+    data = world.cap_world(world.build_world(lab.home, lab.index_dir))
+
+    ids = {node["id"] for node in data["nodes"] if node["type"] == "idea"}
+    assert "idea:inbox:44" in ids and "idea:inbox:4" not in ids and "idea:inbox:5" in ids
+    assert data["cut"]["ideas"] == 5
+
+
+def test_a_path_inside_a_longer_name_does_not_match_on_either_side():
+    assert world.mentions_path("D:\\work\\atlas", "d:/work/atlas.old/x") is False
+    assert world.mentions_path("D:\\os", "xd:/os") is False
+    assert world.mentions_path("D:\\work\\atlas", "work in `d:/work/atlas`.") is True
+    assert world.mentions_path("D:\\work\\atlas", "d:/work/atlas/reports/a.md") is True

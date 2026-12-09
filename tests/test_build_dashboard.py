@@ -227,6 +227,21 @@ def test_only_bullets_under_a_heading_count_as_inbox_ideas(tmp_path):
     assert ideas == ["first idea", "second idea"]
 
 
+def test_bullets_in_an_inbox_with_no_heading_still_count_as_ideas(tmp_path):
+    inbox = tmp_path / "INBOX.md"
+    inbox.write_text("- hello\n", encoding="utf-8")
+
+    assert overview.read_inbox(inbox) == (["hello"], None)
+
+
+def test_an_inbox_and_an_index_saved_with_a_byte_order_mark_are_still_read(tmp_path):
+    (tmp_path / "INBOX.md").write_bytes(b"\xef\xbb\xbf# Inbox\n\n- first idea\n")
+    (tmp_path / "CLAUDE.md").write_bytes(b"\xef\xbb\xbf## Where things are\n")
+
+    assert overview.read_inbox(tmp_path / "INBOX.md") == (["first idea"], None)
+    assert overview.read_index(tmp_path)[0].startswith("## Where things are")
+
+
 def test_a_dated_report_folder_lists_only_files_that_match_its_name_pattern(tmp_path):
     folder = tmp_path / "outputs"
     folder.mkdir()
@@ -266,3 +281,14 @@ def test_a_table_with_no_rows_is_could_not_read_not_a_blank_section():
         overview.parse_projects(text)
     with pytest.raises(overview.CouldNotRead, match="report table has no rows"):
         overview.parse_reports(text)
+
+
+def test_an_inbox_and_an_index_with_bytes_that_are_not_utf8_give_a_message_not_a_crash(tmp_path):
+    (tmp_path / "INBOX.md").write_bytes(b"# Inbox\n\n- caf\xe9\n")
+    (tmp_path / "CLAUDE.md").write_bytes(b"## Where things are\n\xff\xfe\n")
+
+    ideas, inbox_error = overview.read_inbox(tmp_path / "INBOX.md")
+    text, index_error = overview.read_index(tmp_path)
+
+    assert ideas is None and "could not be read" in inbox_error
+    assert text is None and "could not be read" in index_error

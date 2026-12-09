@@ -19,15 +19,15 @@ SECRET = "SECRET-TOKEN-98765"
 @pytest.fixture
 def worldapp(tmp_path):
     home = tmp_path / "home"
-    make_skill(home / "skills", "ponytail-review", description="Reviews a change. " + "<script>x</script>\x07")
-    make_skill(home / "skills", "no-ai-slop", body="Pairs with `ponytail-review`.")
+    make_skill(home / "skills", "tidy-review", description="Reviews a change. " + "<script>x</script>\x07")
+    make_skill(home / "skills", "tidy-copy", body="Pairs with `tidy-review`.")
     make_agent(home, "reviewer")
     project = tmp_path / "work" / "Atlas"
     project.mkdir(parents=True)
     make_routine(home, "weekly-check", f"Work in {project}.")
     index_dir = make_index_dir(tmp_path, [("Atlas", project)], [("SEO", project / "reports" / "YYYY-MM-DD.md")], inbox="# Inbox\n\n- an idea\n")
     write_transcript(home / "projects", "p/session.jsonl", [
-        skill_line("ponytail-review"), skill_line("ponytail-review"), skill_line(SECRET),
+        skill_line("tidy-review"), skill_line("tidy-review"), skill_line(SECRET),
         agent_line("reviewer"), command_line(SECRET), agent_line(SECRET),
         json.dumps({"type": "user", "message": {"content": f"private: {SECRET} password hunter2"}}),
     ])
@@ -113,9 +113,9 @@ def test_a_scan_adds_use_counts_to_the_world_and_a_quick_second_scan_is_refused(
     assert state["state"] == "done" and state["files_done"] == state["files_total"] == 1
     assert "counts" not in state
     nodes = {node["id"]: node for node in get_world(worldapp)["nodes"]}
-    assert nodes["skill:global:ponytail-review"]["use"] == 2
+    assert nodes["skill:global:tidy-review"]["use"] == 2
     assert nodes["agent:global:reviewer"]["use"] == 1
-    assert nodes["skill:global:no-ai-slop"]["use"] == 0
+    assert nodes["skill:global:tidy-copy"]["use"] == 0
     assert send(worldapp, "POST", "/api/scan", body=b"{}").status == 429
 
 
@@ -136,7 +136,7 @@ def test_a_planted_secret_never_comes_out_of_any_endpoint(worldapp):
 def test_a_hostile_description_reaches_the_api_cleaned_and_capped(worldapp):
     nodes = {node["id"]: node for node in get_world(worldapp)["nodes"]}
 
-    desc = nodes["skill:global:ponytail-review"]["desc"]
+    desc = nodes["skill:global:tidy-review"]["desc"]
 
     assert "\x07" not in desc
     assert desc.startswith("Reviews a change. <script>")
@@ -199,8 +199,8 @@ def test_after_every_world_and_scan_endpoint_only_the_inbox_has_changed(worldapp
 def test_stopping_the_server_stops_the_scan_and_the_threads_do_not_outlive_it(tmp_path):
     home = tmp_path / "home"
     for number in range(30):
-        write_transcript(home / "projects", f"p/{number}.jsonl", [skill_line("no-ai-slop")] * 300)
-    make_skill(home / "skills", "no-ai-slop")
+        write_transcript(home / "projects", f"p/{number}.jsonl", [skill_line("tidy-copy")] * 300)
+    make_skill(home / "skills", "tidy-copy")
     index_dir = make_index_dir(tmp_path, [("Atlas", tmp_path)], [("SEO", tmp_path / "YYYY-MM-DD.md")])
     server = start(index_dir) if False else serve_dashboard.make_server(index_dir, ports=[0], home=home)
     server.world_view()

@@ -386,6 +386,19 @@ def refused_message_check(browser, address):
     context.close()
 
 
+def panel_added_message_check(browser, address):
+    context, page = new_page(browser, address, 1440, 900)
+    page.keyboard.press("/")
+    page.keyboard.type("inbox")
+    page.wait_for_selector("#results li[role=option]")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#idea-world")
+    page.fill("#idea-world", "panel check idea")
+    page.press("#idea-world", "Enter")
+    check(wait_until(lambda: page.locator("#idea-world-status").count() == 1 and page.inner_text("#idea-world-status") == "Added.", 10), "the map panel's add form still says Added. after the panel redraws")
+    context.close()
+
+
 def reduced_motion_check(browser, address):
     context, page = new_page(browser, address, 1440, 900, reduced="reduce")
     check(page.get_attribute("#calm", "aria-pressed") == "true", "reduced motion: the world starts in Calm")
@@ -424,6 +437,7 @@ def main(out):
             poller_check(browser, address, server)
             reduced_motion_check(browser, address)
             refused_message_check(browser, address)
+            panel_added_message_check(browser, address)
             browser.close()
         for viewport in ("390x844", "1440x900") if DETECTOR else ():
             result = subprocess.run(

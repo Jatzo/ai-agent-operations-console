@@ -341,7 +341,7 @@ def test_an_idea_that_would_take_the_inbox_past_its_cap_is_refused_but_one_that_
 
     fits = add_idea(app, "ab")
     nearly_full = app.inbox.read_bytes()
-    too_big = add_idea(app, "ten chars!")
+    too_big = add_idea(app, "ten chars.")
 
     assert fits.status == 201
     assert too_big.status == 413
