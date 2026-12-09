@@ -93,3 +93,12 @@ def test_starting_without_an_index_says_what_to_do_and_starts_nothing(tmp_path, 
     assert code == 2
     message = capsys.readouterr().err
     assert "no CLAUDE.md index" in message and "demo.py" in message
+
+
+def test_the_start_scripts_leave_the_working_folder_alone_so_a_relative_root_means_the_callers_folder():
+    root = Path(__file__).resolve().parent.parent
+    command = (root / "start.cmd").read_text(encoding="utf-8")
+    powershell = (root / "start.ps1").read_text(encoding="utf-8")
+
+    assert "cd /d" not in command and "%~dp0serve_dashboard.py" in command and "%~dp0demo.py" in command
+    assert "Set-Location" not in powershell and "$PSScriptRoot 'serve_dashboard.py'" in powershell
