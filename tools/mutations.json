@@ -558,5 +558,41 @@
    "tests/test_serve_dashboard.py",
    "tests/test_today.py"
   ]
+ },
+ {
+  "name": "index problem: project chat says nothing when the index could not be read",
+  "file": "chat.py",
+  "old": "            refused = index_reason(projects, \"this chat uses the home base\") or \"That project is not in the index, so this chat uses the home base.\"",
+  "new": "            refused = \"\"",
+  "tests": [
+   "tests/test_chat_context.py"
+  ]
+ },
+ {
+  "name": "index problem: fallback chat keeps the project's name",
+  "file": "chat.py",
+  "old": "            kind, label_name = \"general\", \"General chat\"",
+  "new": "            kind = \"general\"",
+  "tests": [
+   "tests/test_chat_context.py"
+  ]
+ },
+ {
+  "name": "index problem: project skill refused without the index reason",
+  "file": "chat.py",
+  "old": "outside the places Claude may look{also}, so no extra",
+  "new": "outside the places Claude may look, so no extra",
+  "tests": [
+   "tests/test_chat_context.py"
+  ]
+ },
+ {
+  "name": "index problem: a broken projects table hides the reports too",
+  "file": "index.py",
+  "old": "    reports, reports_problem = _tried(_reports, text)",
+  "new": "    reports, reports_problem = ([], projects_problem) if projects_problem else _tried(_reports, text)",
+  "tests": [
+   "tests/test_index.py"
+  ]
  }
 ]

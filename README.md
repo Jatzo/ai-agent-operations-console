@@ -22,7 +22,7 @@ check it yourself.
 | What is claimed | The command that shows it |
 |---|---|
 | Over 450 tests pass, and none of them calls the real Claude Code | `python -m pytest tests --ignore=tests/browser_check.py` |
-| 61 protections, each broken on purpose, are each caught by a test | `python tools\mutation_check.py` |
+| 65 protections, each broken on purpose, are each caught by a test | `python tools\mutation_check.py` |
 | The real Claude Code, in a throwaway folder with decoy secrets, cannot change, escape or leak | `python tests\chat_gate.py` (about 7 cents) |
 | The page works at phone and desktop width with no console errors | `python tests\browser_check.py shots` |
 | All of that in one table | `python tools\prove.py` |
@@ -166,6 +166,7 @@ python tools\prove.py
 |---|---|
 | `serve_dashboard.py` | The server: 127.0.0.1 only, a token on every call, one write (the inbox line). |
 | `chat.py` | The Claude Code command, the folders it may see, the process limits and the safe event stream. |
+| `index.py` | The one parser for the project index (the tables in `CLAUDE.md`), which says why when it cannot read it. |
 | `world.py`, `build_dashboard.py` | Reads folders, git, skills, agents and history into the map and the Today page. |
 | `web/` | The page. No outside addresses, no inline script, text set with `textContent` only. |
 | `demo.py`, `demo_claude.py` | The made-up world and the canned chat. |

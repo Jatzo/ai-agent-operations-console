@@ -55,7 +55,7 @@ There the evidence is the tool list.
 
 ## How I tested the tests
 
-A test that cannot fail proves nothing. `tools/mutation_check.py` takes 61 changes to the code, each
+A test that cannot fail proves nothing. `tools/mutation_check.py` takes 65 changes to the code, each
 removing one protection (drop `--safe-mode`, stop pinning the permission mode, skip the idle limit, forget to clean a
 file name), applies one at a time to a temporary copy, and checks that the named test fails. A crash on import does
 not count.
@@ -70,7 +70,7 @@ Five of them slipped past the tests at first. Each got a new test:
 - The check that refuses the Claude folder was hidden behind a second check that refused the same paths. The test
   now needs a case where only the first check stands in the way.
 
-Run it yourself: `python tools\mutation_check.py`. Every one of the 61 was caught in the last runs: the original 54 (about 25 minutes), then the 7 added after the second review.
+Run it yourself: `python tools\mutation_check.py`. Every one of the 65 was caught in the last runs: the original 54 (about 25 minutes), then the 7 added after the second review, then the 4 added with the index module.
 
 ## A second review, after the build
 
