@@ -223,6 +223,19 @@ def test_a_project_node_runs_in_that_projects_folder(chatapp):
     assert "Atlas" in events_of(response)[0]["label"] or "read only" in events_of(response)[0]["label"].lower()
 
 
+def test_a_project_chat_after_the_index_breaks_runs_at_the_home_base_and_says_why(chatapp):
+    node = node_id(chatapp, "project", "Atlas")
+    (chatapp.index_dir / "CLAUDE.md").write_text("# Index\n\nNothing here.\n", encoding="utf-8")
+
+    response = post_chat(chatapp, {"message": "Hi", "node": node})
+    start = events_of(response)[0]
+
+    assert response.status == 200
+    assert Path(args(chatapp)["cwd"]).resolve() == chatapp.index_dir.resolve()
+    assert start["label"].startswith("General chat")
+    assert "no 'Where things are' heading" in start["refused"] and "home base" in start["refused"]
+
+
 def test_a_skill_node_adds_exactly_its_folder(chatapp):
     post_chat(chatapp, {"message": "Hi", "node": node_id(chatapp, "skill", "alpha")})
     seen = args(chatapp)["argv"]

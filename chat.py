@@ -144,6 +144,12 @@ def claude_homes(home):
     return resolved
 
 
+def index_reason(projects, then):
+    """Why the project list is empty, said in a sentence that ends with what the chat does instead, or '' if it is not empty because of a problem."""
+    problem = getattr(projects, "problem", None)
+    return f"The project list could not be read: {problem}, so {then}." if problem else ""
+
+
 def extra_folder(path, home, projects):
     """The resolved folder to add, or (None, why not). Refuses the Claude folder, projects and anything wide."""
     if not path or has_odd_characters(path):
@@ -163,7 +169,9 @@ def extra_folder(path, home, projects):
             continue
         if is_within(resolved, root_real) and (allow_equal or parts_of(resolved) != parts_of(root_real)):
             return str(resolved), ""
-    return None, "That node's folder is outside the places Claude may look, so no extra folder is shared."
+    problem = getattr(projects, "problem", None)
+    also = f", and the project list could not be read: {problem}" if problem else ""
+    return None, f"That node's folder is outside the places Claude may look{also}, so no extra folder is shared."
 
 
 def resolved_or_none(path):
@@ -222,11 +230,14 @@ def resolve_context(node, index_dir, home, projects):
         if match is not None:
             cwd = match
         else:
-            kind = "general"
+            kind, label_name = "general", "General chat"
+            refused = index_reason(projects, "this chat uses the home base") or "That project is not in the index, so this chat uses the home base."
     elif kind == "report":
         owner = project_for(path, projects) if path and not has_odd_characters(path) else None
         if owner is not None:
             cwd = owner
+        else:
+            refused = index_reason(projects, "this chat uses the home base")
     elif kind in ("skill", "routine"):
         folder, refused = extra_folder(path, home, projects)
         if folder:
@@ -432,6 +443,7 @@ class ChatManager:
     """Runs one read only Claude Code message at a time and sends only a few safe events to a send function."""
 
     def __init__(self, index_dir, home, projects, launcher=None, executable=None, version=None, tested=None, limits=None):
+        # projects() must hand back what index.read(...).project_folders() gives: a list that also says why it is empty.
         self.index_dir, self.home, self.projects = Path(index_dir), Path(home), projects
         self.launcher, self.executable = launcher, executable
         self.version_provider, self.tested_provider = version, tested

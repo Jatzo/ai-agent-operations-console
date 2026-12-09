@@ -7,6 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import chat
+import index
 
 
 def make_junction(link, target):
@@ -240,3 +241,55 @@ def test_the_label_names_the_context_the_model_and_where_files_go(lab):
     label = resolve(lab, node("project", lab.atlas, "Atlas")).label
 
     assert "read only" in label.lower() and "Sonnet" in label and "Anthropic" in label
+
+
+NO_HEADING = "the index has no 'Where things are' heading"
+
+
+def resolve_with(lab, a_node, folders):
+    return chat.resolve_context(a_node, index_dir=lab.index_dir, home=lab.home, projects=folders)
+
+
+def test_a_project_chat_when_the_index_could_not_be_read_says_so_and_is_labelled_a_general_chat(lab):
+    context = resolve_with(lab, node("project", lab.atlas, "Atlas"), index.ProjectFolders([], NO_HEADING))
+
+    assert context.cwd == lab.index_dir and context.add_dirs == []
+    assert context.label.startswith("General chat")
+    assert NO_HEADING in context.refused and "home base" in context.refused
+
+
+def test_a_project_that_is_not_in_a_readable_index_says_so_and_is_labelled_a_general_chat(lab):
+    context = resolve_with(lab, node("project", lab.outside, "Evil"), index.ProjectFolders(lab.projects))
+
+    assert context.cwd == lab.index_dir
+    assert context.label.startswith("General chat")
+    assert context.refused == "That project is not in the index, so this chat uses the home base."
+
+
+def test_a_report_chat_names_the_index_problem_only_when_the_projects_could_not_be_read(lab):
+    report = node("report", lab.outside / "r.md", "Weekly")
+
+    broken = resolve_with(lab, report, index.ProjectFolders([], NO_HEADING))
+    fine = resolve_with(lab, report, index.ProjectFolders(lab.projects))
+
+    assert NO_HEADING in broken.refused
+    assert fine.refused == ""
+
+
+def test_a_project_skill_is_refused_with_the_index_reason_when_the_projects_could_not_be_read(lab):
+    skill = lab.atlas / "skills" / "mine"
+    skill.mkdir(parents=True)
+
+    broken = resolve_with(lab, node("skill", skill, "mine"), index.ProjectFolders([], NO_HEADING))
+    fine = resolve_with(lab, node("skill", skill, "mine"), index.ProjectFolders(lab.projects))
+
+    assert broken.add_dirs == [] and NO_HEADING in broken.refused and "outside the places Claude may look" in broken.refused
+    assert fine.add_dirs == [str(skill.resolve())] and fine.refused == ""
+
+
+def test_a_global_skill_still_works_when_the_projects_could_not_be_read(lab):
+    skill = lab.home / "skills" / "alpha"
+
+    context = resolve_with(lab, node("skill", skill, "alpha"), index.ProjectFolders([], NO_HEADING))
+
+    assert context.add_dirs == [str(skill.resolve())] and context.refused == ""
