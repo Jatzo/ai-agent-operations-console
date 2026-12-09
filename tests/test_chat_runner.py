@@ -204,6 +204,21 @@ def test_an_odd_turn_count_still_ends_with_a_done_event_not_a_crash(lab, monkeyp
     assert events[-1]["t"] == "done" and events[-1]["turns"] == 0
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("Failed to authenticate: OAuth session expired and could not be refreshed", "signin"),
+    ("Credit balance is too low", "billing"),
+    ("Something went wrong inside the model", "generic"),
+    ("", "generic"),
+], ids=["signin", "billing", "generic", "empty"])
+def test_an_error_result_is_classified_by_its_own_text_not_always_as_generic(lab, monkeypatch, text, expected):
+    monkeypatch.setenv("FAKE_SCENARIO", "result_error")
+    monkeypatch.setenv("FAKE_RESULT_TEXT", text)
+    events = ask(manager(lab))
+
+    assert events[-1] == {"t": "error", "message": chat.FIXED_ERRORS[expected]}
+    assert not text or text not in json.dumps(events)
+
+
 def test_two_status_polls_at_once_start_one_version_check(lab):
     calls = []
 
@@ -568,3 +583,30 @@ def test_the_manager_never_writes_a_file(lab):
     after = {p for p in lab.tmp.rglob("*") if p.is_file() and p.name not in ("pid.txt", "args.json", "child.txt")}
 
     assert before == after
+
+
+@pytest.mark.parametrize("text", ["Could not read the OAuth config file", "Unauthorized path outside the allowed folders"], ids=["oauth", "unauthorized"])
+def test_a_result_error_that_only_mentions_a_sign_in_word_in_passing_stays_generic(lab, monkeypatch, text):
+    monkeypatch.setenv("FAKE_SCENARIO", "result_error")
+    monkeypatch.setenv("FAKE_RESULT_TEXT", text)
+
+    assert ask(manager(lab))[-1] == {"t": "error", "message": chat.FIXED_ERRORS["generic"]}
+
+
+def test_a_stderr_that_only_says_unauthorized_still_means_sign_in():
+    assert chat.classify_failure("401 Unauthorized") == chat.FIXED_ERRORS["signin"]
+    assert chat.classify_failure("401 Unauthorized", from_stderr=False) == chat.FIXED_ERRORS["generic"]
+
+
+def test_a_version_file_saved_with_a_byte_order_mark_still_matches(tmp_path):
+    path = tmp_path / "tested.txt"
+    path.write_bytes(b"\xef\xbb\xbf2.1.292\n")
+
+    assert chat.tested_versions(path) == {"2.1.292"}
+
+
+def test_a_version_file_in_another_encoding_reads_as_no_versions_not_a_crash(tmp_path):
+    path = tmp_path / "tested.txt"
+    path.write_bytes("2.1.292\n".encode("utf-16"))
+
+    assert chat.tested_versions(path) == set()

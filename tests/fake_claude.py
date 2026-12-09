@@ -67,6 +67,8 @@ elif scenario == "control":
 elif scenario == "error":
     sys.stderr.write("Error: not logged in. Please run /login. token=sk-ant-PLANTED\n")
     sys.exit(1)
+elif scenario == "result_error":
+    result(is_error=True, result=os.environ["FAKE_RESULT_TEXT"])
 elif scenario == "stderr_secret":
     sys.stderr.write("SECRET-FROM-STDERR sk-ant-PLANTED\n")
     sys.exit(2)

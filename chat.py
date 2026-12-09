@@ -320,8 +320,8 @@ def read_version(executable):
 
 def tested_versions(path):
     try:
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
-    except OSError:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
         return set()
     return {line.strip() for line in lines if line.strip() and not line.strip().startswith("#")}
 
@@ -415,9 +415,13 @@ class ChatState:
     cost: float = 0.0
 
 
-def classify_failure(tail):
+SIGNIN_WORDS = ("login", "log in", "sign in", "signed in", "authenticat")
+
+
+def classify_failure(tail, from_stderr=True):
     lowered = tail.lower()
-    if any(word in lowered for word in ("login", "log in", "sign in", "signed in", "authenticat", "oauth", "unauthorized")):
+    words = SIGNIN_WORDS + ("oauth", "unauthorized") if from_stderr else SIGNIN_WORDS
+    if any(word in lowered for word in words):
         return FIXED_ERRORS["signin"]
     if any(word in lowered for word in ("credit", "billing", "usage limit", "rate limit", "quota")):
         return FIXED_ERRORS["billing"]
@@ -595,8 +599,9 @@ class ChatManager:
                 pass
             lines.put(None)
 
-        for target in (feed, drain, read):
-            threading.Thread(target=target, daemon=True).start()
+        workers = [threading.Thread(target=target, daemon=True) for target in (feed, drain, read)]
+        for worker in workers:
+            worker.start()
         try:
             send({"t": "start", "chat": chat_id, "label": state.label, "refused": state.refused})
         except OSError:
@@ -684,12 +689,13 @@ class ChatManager:
             elif reason in ("timeout", "silent"):
                 send({"t": "error", "message": FIXED_ERRORS[reason]})
             elif result is None:
+                workers[1].join(timeout=2)
                 tail = b"".join(stderr_tail).decode("utf-8", errors="replace")
                 send({"t": "error", "message": classify_failure(tail)})
             else:
                 subtype = str(result.get("subtype", ""))
                 if result.get("is_error") or subtype.startswith("error"):
-                    send({"t": "error", "message": FIXED_ERRORS["budget"] if "budget" in subtype else FIXED_ERRORS["generic"]})
+                    send({"t": "error", "message": FIXED_ERRORS["budget"] if "budget" in subtype else classify_failure(str(result.get("result") or ""), from_stderr=False)})
                 else:
                     if not spoke and isinstance(result.get("result"), str) and result["result"].strip():
                         send({"t": "text", "text": clean_stream_text(result["result"])[: limits["text_cap"]]})
