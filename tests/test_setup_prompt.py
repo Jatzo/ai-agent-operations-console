@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import build_dashboard as overview
+import index
 
 PROMPT = Path(__file__).resolve().parent.parent / "docs" / "SETUP_PROMPT.md"
 
@@ -23,11 +24,11 @@ def test_the_layout_in_the_setup_prompt_is_one_the_page_can_read():
     layout = layout.replace("<name>", "Weekly").replace("<when>", "Mondays")
     layout = layout.replace("<full path, with YYYY-MM-DD in place of the date if it has one>", "C:/work/reports/YYYY-MM-DD.md")
 
-    projects = overview.parse_projects(layout)
-    reports = overview.parse_reports(layout)
+    listed = index.parse(layout)
 
-    assert projects == [("Atlas", Path("C:/work/Atlas"))]
-    assert reports == [("Weekly", Path("C:/work/reports"), False, "*.md")]
+    assert listed.problems() == []
+    assert listed.projects == [("Atlas", Path("C:/work/Atlas"))]
+    assert listed.reports == [("Weekly", Path("C:/work/reports"), False, "*.md")]
 
 
 def test_the_prompt_in_the_readme_is_the_same_as_the_one_in_the_docs():

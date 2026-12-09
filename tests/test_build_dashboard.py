@@ -4,7 +4,6 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -144,37 +143,6 @@ def test_a_git_command_that_times_out_says_it_could_not_be_read(tmp_path, monkey
     assert "timed out" in card["error"]
 
 
-
-
-def test_files_and_holding_folders_in_the_index_are_skipped(tmp_path):
-    real = tmp_path / "real"
-    real.mkdir()
-    holding = tmp_path / "To Build"
-    holding.mkdir()
-    inbox = tmp_path / "notes.txt"
-    inbox.write_text("x", encoding="utf-8")
-    text = make_index([("Real", real), ("Ideas", holding), ("Inbox", inbox)])
-
-    projects = overview.parse_projects(text)
-
-    assert [label for label, _ in projects] == ["Real"]
-
-
-def test_report_paths_become_a_folder_or_a_fixed_file(tmp_path):
-    text = make_index(
-        [],
-        [
-            ("Dated", tmp_path / "reports" / "YYYY-MM-DD.md"),
-            ("Fixed", tmp_path / "Business" / "Updates.md"),
-        ],
-    )
-
-    reports = overview.parse_reports(text)
-
-    assert reports[0] == ("Dated", tmp_path / "reports", False, "*.md")
-    assert reports[1] == ("Fixed", tmp_path / "Business" / "Updates.md", True, None)
-
-
 def test_a_report_folder_lists_only_files_from_the_last_7_days(tmp_path):
     folder = tmp_path / "reports"
     folder.mkdir()
@@ -185,9 +153,6 @@ def test_a_report_folder_lists_only_files_from_the_last_7_days(tmp_path):
     card = overview.read_report("Seo", folder, False, time.time())
 
     assert [name for name, _ in card["files"]] == ["2026-10-20.md"]
-
-
-
 
 
 def test_a_subfolder_of_a_repo_does_not_show_the_parents_numbers(tmp_path):
@@ -215,7 +180,6 @@ def test_a_walk_that_runs_out_of_time_says_it_could_not_be_read(tmp_path, monkey
     assert "took longer" in card["error"]
 
 
-
 def test_only_bullets_under_a_heading_count_as_inbox_ideas(tmp_path):
     inbox = tmp_path / "INBOX.md"
     lines = ["- stray before the heading", "# Inbox", "", "Some text.", "- first idea", "* second idea", ""]
@@ -234,12 +198,10 @@ def test_bullets_in_an_inbox_with_no_heading_still_count_as_ideas(tmp_path):
     assert overview.read_inbox(inbox) == (["hello"], None)
 
 
-def test_an_inbox_and_an_index_saved_with_a_byte_order_mark_are_still_read(tmp_path):
+def test_an_inbox_saved_with_a_byte_order_mark_is_still_read(tmp_path):
     (tmp_path / "INBOX.md").write_bytes(b"\xef\xbb\xbf# Inbox\n\n- first idea\n")
-    (tmp_path / "CLAUDE.md").write_bytes(b"\xef\xbb\xbf## Where things are\n")
 
     assert overview.read_inbox(tmp_path / "INBOX.md") == (["first idea"], None)
-    assert overview.read_index(tmp_path)[0].startswith("## Where things are")
 
 
 def test_a_dated_report_folder_lists_only_files_that_match_its_name_pattern(tmp_path):
@@ -269,26 +231,9 @@ def test_reading_a_repo_never_runs_the_program_its_own_config_names(tmp_path):
     assert not marker.exists()
 
 
-def test_an_index_with_a_missing_heading_is_could_not_read_not_zero_rows():
-    with pytest.raises(overview.CouldNotRead):
-        overview.parse_projects("# Index" + chr(10) + chr(10) + "Nothing useful." + chr(10))
-
-
-def test_a_table_with_no_rows_is_could_not_read_not_a_blank_section():
-    text = make_index([], [])
-
-    with pytest.raises(overview.CouldNotRead, match="has no project rows"):
-        overview.parse_projects(text)
-    with pytest.raises(overview.CouldNotRead, match="report table has no rows"):
-        overview.parse_reports(text)
-
-
-def test_an_inbox_and_an_index_with_bytes_that_are_not_utf8_give_a_message_not_a_crash(tmp_path):
+def test_an_inbox_with_bytes_that_are_not_utf8_gives_a_message_not_a_crash(tmp_path):
     (tmp_path / "INBOX.md").write_bytes(b"# Inbox\n\n- caf\xe9\n")
-    (tmp_path / "CLAUDE.md").write_bytes(b"## Where things are\n\xff\xfe\n")
 
     ideas, inbox_error = overview.read_inbox(tmp_path / "INBOX.md")
-    text, index_error = overview.read_index(tmp_path)
 
     assert ideas is None and "could not be read" in inbox_error
-    assert text is None and "could not be read" in index_error

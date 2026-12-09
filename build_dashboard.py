@@ -3,7 +3,6 @@ file modified times and the inbox. It writes nothing."""
 
 import fnmatch
 import os
-import re
 import subprocess
 import time
 import unicodedata
@@ -15,7 +14,6 @@ WINDOW_DAYS = 7
 GIT_TIMEOUT_SECONDS = 10
 PRUNED_FOLDERS = {"node_modules", ".git", "__pycache__", ".venv", ".next"}
 WALK_SECONDS = 5
-HOLDING_FOLDERS = {"to build"}
 NEWEST_SHOWN = 5
 SUBJECTS_SHOWN = 3
 DIRTY_SHOWN = 5
@@ -34,71 +32,6 @@ def plain(text, cap):
 
 class CouldNotRead(Exception):
     pass
-
-
-def section_lines(text, heading):
-    """The lines under '## heading' up to the next '## ' heading, or None if the heading is absent."""
-    lines = text.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.strip() == f"## {heading}"), None)
-    if start is None:
-        return None
-    body = []
-    for line in lines[start + 1:]:
-        if line.startswith("## "):
-            break
-        body.append(line)
-    return body
-
-
-def table_rows(lines):
-    """Cell lists for each data row of the markdown table in lines, without its header row."""
-    rows = []
-    for line in lines:
-        if not line.startswith("|"):
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
-            continue
-        rows.append(cells)
-    return rows[1:]
-
-
-def first_path(cell):
-    found = re.search(r"`([^`]+)`", cell)
-    return Path(found.group(1)) if found else None
-
-
-def parse_projects(text):
-    lines = section_lines(text, "Where things are")
-    if lines is None:
-        raise CouldNotRead("the index has no 'Where things are' heading")
-    projects = []
-    for cells in table_rows(lines):
-        path = first_path(cells[-1])
-        if path is None or path.name.lower() in HOLDING_FOLDERS or path.is_file():
-            continue
-        projects.append((cells[0], path))
-    if not projects:
-        raise CouldNotRead("the 'Where things are' table has no project rows")
-    return projects
-
-
-def parse_reports(text):
-    lines = section_lines(text, "Where each routine leaves its report")
-    if lines is None:
-        raise CouldNotRead("the index has no 'Where each routine leaves its report' heading")
-    reports = []
-    for cells in table_rows(lines):
-        path = first_path(cells[-1])
-        if path is None:
-            continue
-        if "YYYY-MM-DD" in path.name:
-            reports.append((cells[0], path.parent, False, path.name.replace("YYYY-MM-DD", "*")))
-        else:
-            reports.append((cells[0], path, True, None))
-    if not reports:
-        raise CouldNotRead("the report table has no rows")
-    return reports
 
 
 def run_git(folder, *args):
@@ -236,14 +169,6 @@ def read_report(label, location, fixed, now, pattern="*"):
     except (CouldNotRead, OSError) as error:
         card.update(kind="error", error=str(error))
     return card
-
-
-def read_index(index_dir):
-    """The index text, or a reason it could not be read."""
-    try:
-        return (Path(index_dir) / "CLAUDE.md").read_text(encoding="utf-8-sig"), None
-    except (OSError, UnicodeDecodeError) as error:
-        return None, f"{Path(index_dir) / 'CLAUDE.md'} could not be read: {error}"
 
 
 def read_inbox(inbox_path):

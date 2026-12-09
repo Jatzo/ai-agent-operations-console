@@ -4,7 +4,6 @@ Everything read here is untrusted text. Names and descriptions are cleaned and c
 module, and nothing is written to disk. The history scan keeps only counts for names that match a node.
 """
 
-import hashlib
 import json
 import mmap
 import os
@@ -17,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 import build_dashboard as overview
+import index
 
 MAX_NODES = 600
 MAX_EDGES = 3000
@@ -29,10 +29,6 @@ HIDDEN_CATEGORIES = overview.HIDDEN_CATEGORIES
 DESCRIPTION_CAP = 300
 SAFE_NAME = re.compile(r"[a-z0-9:_-]{1,64}")
 PRIORITY = ["project", "routine", "report", "hub", "idea", "agent", "skill:global", "skill:project", "skill:plugin"]
-
-
-def project_id(label, path):
-    return hashlib.sha256(f"{label}\0{path}".encode("utf-8")).hexdigest()[:12]
 
 
 def clean(value, limit):
@@ -73,18 +69,18 @@ def parse_frontmatter(text):
     if not lines or lines[0].strip() != "---":
         return {}
     found = {}
-    index = 1
-    while index < len(lines) and lines[index].strip() != "---":
-        match = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", lines[index])
-        index += 1
+    row = 1
+    while row < len(lines) and lines[row].strip() != "---":
+        match = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", lines[row])
+        row += 1
         if not match:
             continue
         key, value = match.group(1), match.group(2).strip()
         if re.fullmatch(r"[>|][+-]?", value):
             block = []
-            while index < len(lines) and lines[index].strip() != "---" and (lines[index][:1] in (" ", "\t") or not lines[index].strip()):
-                block.append(lines[index].strip())
-                index += 1
+            while row < len(lines) and lines[row].strip() != "---" and (lines[row][:1] in (" ", "\t") or not lines[row].strip()):
+                block.append(lines[row].strip())
+                row += 1
             found[key] = " ".join(part for part in block if part)
         else:
             found[key] = value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'" else value
@@ -154,7 +150,7 @@ def collect_skills(home, projects):
         add(entry, "global")
     for label, folder in projects:
         for entry in skill_entries(Path(folder) / ".claude" / "skills"):
-            add(entry, f"project:{label}", owner=project_id(label, folder))
+            add(entry, f"project:{label}", owner=index.project_id(label, folder))
     for plugin, location in installed_plugins(home):
         for entry in skill_entries(location / "skills"):
             add(entry, f"plugin:{plugin}")
@@ -238,18 +234,9 @@ def find_mentions(text, patterns):
 def build_world(home, index_dir, now=None):
     """The world as plain data: {'nodes', 'edges', 'cut', 'generated'}. Reads only."""
     home, index_dir = Path(home), Path(index_dir)
-    index_text, _ = overview.read_index(index_dir)
-    project_rows = report_rows = []
-    if index_text is not None:
-        # An index the overview cannot read is reported by its banner, so the map just has no projects or reports.
-        try:
-            project_rows = overview.parse_projects(index_text)
-        except overview.CouldNotRead:
-            pass
-        try:
-            report_rows = overview.parse_reports(index_text)
-        except overview.CouldNotRead:
-            pass
+    # An index the overview cannot read is reported by its banner, so the map just has no projects or reports.
+    listed = index.read(index_dir)
+    project_rows, report_rows = listed.projects, listed.reports
 
     nodes = []
     used_ids = set()
@@ -263,10 +250,10 @@ def build_world(home, index_dir, now=None):
 
     for label, folder in project_rows:
         claude = read_text(Path(folder) / "CLAUDE.md")
-        key = project_id(label, folder)
+        key = index.project_id(label, folder)
         nodes.append(distinct(make_node("project", "index", label, description=f"Work folder {folder}", path=str(folder), text=claude, key=key), key))
     for label, location, fixed, pattern in report_rows:
-        nodes.append(distinct(make_node("report", "index", label, description="Report location", path=str(location)), project_id(label, location)))
+        nodes.append(distinct(make_node("report", "index", label, description="Report location", path=str(location)), index.project_id(label, location)))
     routines = collect_routines(home)
     nodes += routines
     skills = collect_skills(home, project_rows)

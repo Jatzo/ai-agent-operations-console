@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import build_dashboard as overview
 import chat
+import index
 import world
 
 CODE_DIR = Path(__file__).resolve().parent
@@ -74,29 +75,20 @@ class Refusal(Exception):
 
 def build_overview(index_dir):
     now = time.time()
-    text, problem = overview.read_index(index_dir)
-    problems = [problem] if problem else []
-    projects, reports = [], []
-    if text is not None:
-        try:
-            for label, path in overview.parse_projects(text):
-                card = overview.read_project(label, path, now)
-                card["id"] = world.project_id(label, path)
-                projects.append(card)
-        except overview.CouldNotRead as error:
-            problems.append(str(error))
-        try:
-            for label, location, fixed, pattern in overview.parse_reports(text):
-                reports.append(overview.read_report(label, location, fixed, now, pattern or "*"))
-        except overview.CouldNotRead as error:
-            problems.append(str(error))
+    listed = index.read(index_dir)
+    projects = []
+    for label, path in listed.projects:
+        card = overview.read_project(label, path, now)
+        card["id"] = index.project_id(label, path)
+        projects.append(card)
+    reports = [overview.read_report(label, location, fixed, now, pattern or "*") for label, location, fixed, pattern in listed.reports]
     ideas, inbox_error = overview.read_inbox(Path(index_dir) / "INBOX.md")
     return {
         "generated": datetime.fromtimestamp(now).strftime("%H:%M:%S"),
         "window_days": overview.WINDOW_DAYS,
         "recent_hours": overview.RECENT_HOURS,
         "idea_chars": MAX_IDEA_CHARACTERS,
-        "problems": problems,
+        "problems": listed.problems(),
         "projects": projects,
         "reports": reports,
         "inbox": {"ideas": ideas or [], "error": inbox_error},
@@ -105,14 +97,7 @@ def build_overview(index_dir):
 
 def project_detail(index_dir, wanted_id):
     """Drill-down for one project, found by its id in a fresh read of the index. None if there is no match."""
-    text, _ = overview.read_index(index_dir)
-    if text is None:
-        return None
-    try:
-        projects = overview.parse_projects(text)
-    except overview.CouldNotRead:
-        return None
-    match = next(((label, path) for label, path in projects if world.project_id(label, path) == wanted_id), None)
+    match = index.read(index_dir).find_project(wanted_id)
     if match is None:
         return None
     label, folder = match
@@ -429,14 +414,8 @@ class DashboardServer(http.server.ThreadingHTTPServer):
 
 
 def indexed_projects(index_dir):
-    """The project folders listed in the index, read fresh each time."""
-    text, _ = overview.read_index(index_dir)
-    if text is None:
-        return []
-    try:
-        return [path for _, path in overview.parse_projects(text)]
-    except overview.CouldNotRead:
-        return []
+    """The project folders listed in the index, read fresh each time, with the reason when there are none."""
+    return index.read(index_dir).project_folders()
 
 
 def make_server(index_dir=CODE_DIR, ports=PORTS, home=HOME, chat_manager=None, gate_file=None):
