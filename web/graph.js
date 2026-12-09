@@ -66,11 +66,19 @@
   function create(canvas, options) {
     var settings = options || {};
     var context = canvas.getContext("2d");
-    var look = readLook();
-    var ACCENT = channels(look.accent);
-    var glows = {};
-    TONES.forEach(function (name) {
-      glows[name] = sprite(channels(look[name]), 64);
+    var look, ACCENT, glows;
+    function applyLook() {
+      look = readLook();
+      ACCENT = channels(look.accent);
+      glows = {};
+      TONES.forEach(function (name) {
+        glows[name] = sprite(channels(look[name]), 64);
+      });
+    }
+    applyLook();
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () {
+      applyLook();
+      wake();
     });
     var nodes = [];
     var edges = [];
