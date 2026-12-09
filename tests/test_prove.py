@@ -110,3 +110,10 @@ def test_help_runs_and_names_the_mutation_option():
     done = subprocess.run([sys.executable, str(TOOL), "--help"], capture_output=True, text=True, timeout=30)
 
     assert done.returncode == 0 and "--mutation" in done.stdout
+
+
+def test_a_gate_file_in_another_encoding_shows_no_version_and_does_not_stop_the_run(tmp_path):
+    recorded = tmp_path / "tested.txt"
+    recorded.write_bytes("2.1.292\n".encode("utf-16"))
+
+    assert "no version recorded" in prove.gate_row(recorded)[2]

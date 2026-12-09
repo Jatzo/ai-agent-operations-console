@@ -67,8 +67,8 @@ def parse_mutation(text, code):
 def gate_row(path=GATE_FILE):
     """What the last gate run recorded. Never runs the gate."""
     try:
-        versions = [line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
-    except OSError:
+        versions = [line.strip() for line in Path(path).read_text(encoding="utf-8-sig").splitlines() if line.strip() and not line.startswith("#")]
+    except (OSError, UnicodeDecodeError):
         versions = []
     if versions:
         return ("real-Claude gate", "not run here", "last recorded for Claude Code " + ", ".join(versions), "")
